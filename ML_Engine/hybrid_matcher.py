@@ -27,9 +27,9 @@ FEEDBACK_FILE = DATASET_PATH / "feedback.csv"
 def location_score(loc1, loc2):
 
     if str(loc1).strip().lower() == str(loc2).strip().lower():
-        return 100
+        return 100.0
 
-    return 50
+    return 50.0
 
 
 # =========================================================
@@ -44,12 +44,12 @@ def get_feedback_adjustment(target_user_id, matched_user_id):
     Accepted  -> positive boost
     Rejected  -> negative penalty
 
-    The adjustment is deliberately limited so that feedback
-    cannot completely override the ML-based similarity score.
+    Adjustment is limited so feedback cannot completely
+    override the AI compatibility score.
     """
 
     if not FEEDBACK_FILE.exists():
-        return 0
+        return 0.0
 
     accepted_count = 0
     rejected_count = 0
@@ -74,15 +74,14 @@ def get_feedback_adjustment(target_user_id, matched_user_id):
                 if row[0].strip().lower() == "feedback_id":
                     continue
 
-                # -------------------------------------------------
-                # New feedback format:
+                # =================================================
+                # Simple frontend feedback format
                 #
                 # U001,U015,accepted
-                # -------------------------------------------------
+                # =================================================
 
                 if len(row) >= 3:
 
-                    # Detect our simple frontend-generated rows.
                     if (
                         row[0].strip().upper().startswith("U")
                         and
@@ -99,9 +98,9 @@ def get_feedback_adjustment(target_user_id, matched_user_id):
                         action = row[2].strip().lower()
 
                         if (
-                            user_id == target_user_id
+                            user_id == str(target_user_id)
                             and
-                            matched_id == matched_user_id
+                            matched_id == str(matched_user_id)
                         ):
 
                             if action == "accepted":
@@ -112,13 +111,13 @@ def get_feedback_adjustment(target_user_id, matched_user_id):
 
                         continue
 
-                # -------------------------------------------------
-                # Existing generated dataset format:
+                # =================================================
+                # Generated dataset feedback format
                 #
                 # feedback_id,user_id,matched_user_id,
                 # similarity_score,mbti_score,
                 # location_score,action,timestamp
-                # -------------------------------------------------
+                # =================================================
 
                 if len(row) >= 7:
 
@@ -127,9 +126,9 @@ def get_feedback_adjustment(target_user_id, matched_user_id):
                     action = row[6].strip().lower()
 
                     if (
-                        user_id == target_user_id
+                        user_id == str(target_user_id)
                         and
-                        matched_id == matched_user_id
+                        matched_id == str(matched_user_id)
                     ):
 
                         if action == "accepted":
@@ -145,15 +144,12 @@ def get_feedback_adjustment(target_user_id, matched_user_id):
             error
         )
 
-        return 0
+        return 0.0
 
 
     # =========================================================
-    # CALCULATE CONTROLLED ADJUSTMENT
+    # CONTROLLED FEEDBACK ADJUSTMENT
     # =========================================================
-
-    # Each accepted interaction gives +3.
-    # Each rejected interaction gives -4.
 
     adjustment = (
         accepted_count * 3
@@ -161,26 +157,32 @@ def get_feedback_adjustment(target_user_id, matched_user_id):
         rejected_count * 4
     )
 
-
-    # Prevent feedback from overpowering the ML model.
+    # Keep feedback influence controlled.
 
     adjustment = max(
-        -10,
-        min(10, adjustment)
+        -10.0,
+        min(10.0, adjustment)
     )
-
 
     return adjustment
 
 
 # =========================================================
-# FINAL ML SCORE
+# SCORE CALCULATION
 # =========================================================
 
-def calculate_final_score(user1, user2):
+def calculate_score_breakdown(user1, user2):
+
+    """
+    Calculates all individual compatibility components.
+
+    NLP       = 55%
+    MBTI      = 30%
+    Location  = 15%
+    """
 
     # ---------------------------------------------------------
-    # NLP / profile similarity
+    # NLP / Profile Similarity
     # ---------------------------------------------------------
 
     nlp_score = calculate_similarity(
@@ -188,9 +190,11 @@ def calculate_final_score(user1, user2):
         user2["profile_text"]
     )
 
+    nlp_score = float(nlp_score)
+
 
     # ---------------------------------------------------------
-    # MBTI compatibility
+    # MBTI Compatibility
     # ---------------------------------------------------------
 
     mbti_score = calculate_mbti_score(
@@ -198,9 +202,11 @@ def calculate_final_score(user1, user2):
         user2["mbti"]
     )
 
+    mbti_score = float(mbti_score)
+
 
     # ---------------------------------------------------------
-    # Location compatibility
+    # Location Compatibility
     # ---------------------------------------------------------
 
     loc_score = location_score(
@@ -210,7 +216,7 @@ def calculate_final_score(user1, user2):
 
 
     # ---------------------------------------------------------
-    # Existing hybrid weighting
+    # Hybrid AI Score
     # ---------------------------------------------------------
 
     base_score = (
@@ -228,10 +234,29 @@ def calculate_final_score(user1, user2):
     )
 
 
-    return round(
-        base_score,
-        2
-    )
+    return {
+
+        "nlp_score": round(
+            nlp_score,
+            2
+        ),
+
+        "mbti_score": round(
+            mbti_score,
+            2
+        ),
+
+        "location_score": round(
+            loc_score,
+            2
+        ),
+
+        "base_score": round(
+            base_score,
+            2
+        )
+
+    }
 
 
 # =========================================================
@@ -281,7 +306,9 @@ def recommend_users(target_user_id):
     # ---------------------------------------------------------
 
     matching_users = users[
-        users["user_id"].astype(str) == str(target_user_id)
+        users["user_id"].astype(str)
+        ==
+        str(target_user_id)
     ]
 
 
@@ -293,7 +320,6 @@ def recommend_users(target_user_id):
 
 
     target = matching_users.iloc[0]
-
 
     recommendations = []
 
@@ -311,17 +337,26 @@ def recommend_users(target_user_id):
 
 
         # -----------------------------------------------------
-        # Base AI score
+        # AI SCORE BREAKDOWN
         # -----------------------------------------------------
 
-        base_score = calculate_final_score(
+        breakdown = calculate_score_breakdown(
             target,
             user
         )
 
 
+        nlp_score = breakdown["nlp_score"]
+
+        mbti_score = breakdown["mbti_score"]
+
+        loc_score = breakdown["location_score"]
+
+        base_score = breakdown["base_score"]
+
+
         # -----------------------------------------------------
-        # Feedback adjustment
+        # FEEDBACK ADJUSTMENT
         # -----------------------------------------------------
 
         feedback_adjustment = get_feedback_adjustment(
@@ -331,7 +366,7 @@ def recommend_users(target_user_id):
 
 
         # -----------------------------------------------------
-        # Final personalized score
+        # FINAL PERSONALIZED SCORE
         # -----------------------------------------------------
 
         final_score = (
@@ -344,9 +379,9 @@ def recommend_users(target_user_id):
         # Keep score between 0 and 100.
 
         final_score = max(
-            0,
+            0.0,
             min(
-                100,
+                100.0,
                 final_score
             )
         )
@@ -359,7 +394,7 @@ def recommend_users(target_user_id):
 
 
         # -----------------------------------------------------
-        # Determine explanation
+        # AI EXPLANATION
         # -----------------------------------------------------
 
         if feedback_adjustment > 0:
@@ -407,18 +442,40 @@ def recommend_users(target_user_id):
 
 
         # -----------------------------------------------------
-        # Store recommendation
+        # RECOMMENDATION OBJECT
         # -----------------------------------------------------
 
         recommendations.append({
 
-            "user_id": str(user["user_id"]),
+            "user_id": str(
+                user["user_id"]
+            ),
 
-            "name": str(user["name"]),
+            "name": str(
+                user["name"]
+            ),
 
-            "profession": str(user["profession"]),
+            "profession": str(
+                user["profession"]
+            ),
 
             "score": final_score,
+
+            "score_breakdown": {
+
+                "nlp_similarity": nlp_score,
+
+                "mbti_compatibility": mbti_score,
+
+                "location_compatibility": loc_score,
+
+                "base_ai_score": base_score,
+
+                "feedback_adjustment": feedback_adjustment,
+
+                "final_score": final_score
+
+            },
 
             "explanation": {
 
@@ -426,7 +483,16 @@ def recommend_users(target_user_id):
 
                 "factors": factors,
 
-                "confidence": final_score
+                "confidence": round(
+                    min(
+                        100.0,
+                        max(
+                            0.0,
+                            final_score
+                        )
+                    ),
+                    2
+                )
 
             }
 
@@ -448,7 +514,7 @@ def recommend_users(target_user_id):
     )
 
 
-    # Return top 5 recommendations.
+    # Return top 5.
 
     return result.head(5)
 
