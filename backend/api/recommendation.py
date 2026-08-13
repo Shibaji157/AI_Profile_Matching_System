@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from services.matcher_service import get_recommendations
+from backend.services.matcher_service import get_recommendations
 
 
 router = APIRouter()

@@ -24,17 +24,11 @@ if str(ML_ENGINE_PATH) not in sys.path:
 # Import Hybrid AI Engine
 # =========================================================
 
-from hybrid_matcher import recommend_users
+from ML_Engine.hybrid_matcher import recommend_users
 
 
-# =========================================================
-# Recommendation Service
-# =========================================================
-
-def get_recommendations(user_id: str):
+def get_recommendations(user_id):
 
     result = recommend_users(user_id)
 
-    return result.to_dict(
-        orient="records"
-    )
+    return result

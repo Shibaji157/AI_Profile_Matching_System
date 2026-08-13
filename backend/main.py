@@ -1,9 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.users import router as users_router
-from api.recommendation import router as recommendation_router
-from api.feedback import router as feedback_router
+from backend.api.users import router as users_router
+from backend.api.recommendation import router as recommendation_router
+from backend.api.feedback import router as feedback_router
 
 
 # =========================================================
